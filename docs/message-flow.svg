@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="918" viewBox="0 0 820 918" role="img" aria-labelledby="title desc">
+  <title id="title">一条加密消息的封装、广播和校验</title>
+  <desc id="desc">发送端对原文进行公钥加密并计算摘要。把模式、密文、摘要组成消息体后，可用 DSA 签名。服务端只加昵称并分发。接收端先验签，再解密并比对 SHA-256。</desc>
+  <defs>
+    <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#536581"/></marker>
+    <style>
+      text{font:18px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;fill:#15253d;text-anchor:middle}
+      .head{font-size:21px;font-weight:700;text-anchor:start;fill:#194fbc}
+      .side{font-size:16px;fill:#445671;text-anchor:end}
+      .note{font-size:16px;fill:#445671}
+      .node{fill:#f3f6fb;stroke:#afbed6;stroke-width:1.4}
+      .blue{fill:#eaf1ff;stroke:#5789ee;stroke-width:1.5}
+      .green{fill:#e5f6ed;stroke:#43a682;stroke-width:1.5}
+      .arrow{stroke:#536581;stroke-width:2;fill:none;marker-end:url(#tip)}
+    </style>
+  </defs>
+  <path fill="white" d="M0 0H820V918H0Z"/>
+  <text class="head" x="24" y="34">01　发送客户端甲</text>
+  <text class="side" x="796" y="34">构建消息体 · 追加可选签名</text>
+  <rect class="node" x="270" y="55" width="280" height="45" rx="6"/>
+  <text x="410" y="84">原文 M · UTF-8 字节</text>
+  <path class="arrow" d="M410 100V119H270V139"/>
+  <path class="arrow" d="M410 100V119H663V139"/>
+  <rect class="blue" x="50" y="140" width="440" height="57" rx="6"/>
+  <text x="270" y="175">公钥加密　RSA 或 ECIES</text>
+  <rect class="green" x="542" y="140" width="242" height="57" rx="6"/>
+  <text x="663" y="175">SHA-256 ( M )</text>
+  <path class="arrow" d="M270 197V221H349V243"/>
+  <path class="arrow" d="M663 197V243"/>
+  <rect class="node" x="36" y="244" width="159" height="58" rx="5"/>
+  <rect class="blue" x="202" y="244" width="303" height="58" rx="5"/>
+  <rect class="green" x="512" y="244" width="272" height="58" rx="5"/>
+  <text x="115" y="280">模式标记</text><text x="353" y="280">Base64 ( 密文 )</text><text x="648" y="280">SHA256: + 编码摘要</text>
+  <path d="M37 310v8H783v-8" fill="none" stroke="#536581" stroke-width="2"/>
+  <path class="arrow" d="M410 318V344"/>
+  <rect class="node" x="36" y="345" width="748" height="57" rx="6"/>
+  <text x="410" y="380">消息体 B　+　可选 DSA_sign: Base64 ( Sign ( B ) )　+　行结束符</text>
+  <path class="arrow" d="M410 402V483"/>
+  <text class="note" x="439" y="433" style="text-anchor:start">TCP</text>
+  <text class="head" x="24" y="461">02　服务端</text>
+  <text class="side" x="796" y="461">附加昵称 · 分发到独立队列</text>
+  <rect class="node" x="36" y="484" width="748" height="55" rx="6"/>
+  <text x="410" y="519">发送者昵称 + 冒号 + 原消息帧　｜　保持消息体与签名不变</text>
+  <path class="arrow" d="M410 539V557H216V577"/>
+  <path class="arrow" d="M410 539V557H604V577"/>
+  <rect class="node" x="36" y="578" width="360" height="47" rx="6"/>
+  <rect class="node" x="424" y="578" width="360" height="47" rx="6"/>
+  <text x="216" y="608">发往客户端乙的队列</text><text x="604" y="608">其他接收端各自的队列</text>
+  <path class="arrow" d="M216 625V646H410V698"/>
+  <text class="note" x="439" y="674" style="text-anchor:start">TCP</text>
+  <text class="head" x="24" y="678">03　接收客户端乙</text>
+  <rect class="node" x="36" y="699" width="748" height="52" rx="6"/>
+  <text x="410" y="732">分离昵称与消息帧　→　如有签名，用 DSA 公钥验证消息体 B</text>
+  <path class="arrow" d="M410 751V782"/>
+  <rect class="blue" x="36" y="783" width="748" height="48" rx="6"/>
+  <text x="410" y="814">匹配模式　→　Base64 解码密文　→　用对应私钥解密</text>
+  <path class="arrow" d="M410 831V858"/>
+  <rect class="green" x="36" y="859" width="748" height="47" rx="6"/>
+  <text x="410" y="889">重算 SHA-256 并比对摘要　→　显示原文、完整性与签名状态</text>
+</svg>
