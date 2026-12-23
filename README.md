@@ -1,10 +1,28 @@
-# Encrypted LAN Chat
+# Encrypted LAN Chat · 多客户端局域网聊天系统
 
 [![Java CI](https://github.com/Escapeeeeeeeee/encrypted-lan-chat/actions/workflows/ci.yml/badge.svg)](https://github.com/Escapeeeeeeeee/encrypted-lan-chat/actions/workflows/ci.yml)
 
-用两个 Java Swing 窗口观察一条消息从输入、加密、签名到 TCP 广播、解密和校验的全过程。客户端并排显示传输内容与解析结果，服务端显示在线人数和会话事件。
+使用 Java 21 虚拟线程实现 TCP 多人广播。服务端管理在线会话，为每条连接维护独立的发送队列。Swing 客户端并排显示实际传输的消息帧和解析结果，方便追踪一条消息从输入、封装、广播到还原的全过程。
 
-**适用范围**　本机通信实验。默认仅监听回环地址。两个客户端共用一套演示密钥，任何能读取这套密钥的客户端都能解密和签名，签名结果无法证明昵称归属。请使用虚构消息，勿用于传输敏感信息或部署到公网。
+> **本机通信实验。** 默认只监听回环地址。两个客户端共用演示密钥，均能解密和签名，无法通过签名证明昵称归属。请使用虚构消息，勿用于传输敏感信息或部署到公网。
+
+## 消息如何到达多个客户端
+
+```mermaid
+flowchart LR
+    A[发送端 Swing 面板] --> B[客户端消息封装]
+    B -->|TCP| C[服务端会话与广播]
+    C --> D[乙的发送队列]
+    C --> E[丙的发送队列]
+    D -->|独立写线程| F[乙的客户端]
+    E -->|独立写线程| G[丙的客户端]
+```
+
+**连接接入。** 服务端接受一条 TCP 连接后，将握手交给虚拟线程。即使第一个客户端还没提交昵称，服务端仍可接入其他客户端。握手阶段的套接字读取超时为 15 秒。
+
+**广播与写出。** 服务端在同一把锁下处理昵称变更、会话移除和广播入队。网络写出由各会话的独立线程执行。每条连接最多缓存 256 条待发消息。如果某个接收端持续跟不上，队列满时服务端断开该连接。
+
+**命令与正文。** 同一条 TCP 连接承载聊天消息和控制命令。对于用户输入的 `/exit` 或带换行符的正文，客户端先用 Base64 封装为单行消息帧，再由接收端还原。Base64 只用于保持消息边界，内容仍属明文。
 
 ## 在本机运行
 
@@ -41,14 +59,15 @@ java -jar target/encrypted-lan-chat.jar client
 
 加密预览最多接受 116 个 UTF-8 字节。直接点击 **发送明文** 会弹出确认框。明文也可附加签名。点击 **改名** 或 **在线用户** 可以观察服务端会话变化。
 
-## 实现
+## 代码导航
 
 本版合并了原有的多个客户端入口，消息帧统一使用 UTF-8，并采用 SHA-256 比对摘要。新版协议与早期版本不互通，请使用同一版本的服务端和客户端。
 
 | 模块 | 职责 |
 | --- | --- |
-| [网络层](src/main/java/chat/net) | 使用 UTF-8 行协议和 Java 21 虚拟线程处理客户端连接。在线会话表统一管理昵称和连接，每个接收端使用独立的有界发送队列。 |
-| [消息处理](src/main/java/chat/crypto/MessageCodec.java) | 客户端封装 RSA 或 ECIES 密文与 SHA-256 摘要，可选用 DSA 签署消息体。换行和协议保留字经编码后按单帧传输。 |
+| [服务端](src/main/java/chat/net/ChatServer.java) | 接入客户端，校验昵称，维护会话表，广播消息并在连接终止时清理会话。 |
+| [客户端](src/main/java/chat/net/ChatClient.java) | 建立 TCP 连接，完成握手，按行读写消息帧和控制命令。 |
+| [消息处理](src/main/java/chat/crypto/MessageCodec.java) | 封装 RSA 或 ECIES 密文与 SHA-256 摘要，可选用 DSA 签署消息体。 |
 | [密钥管理](src/main/java/chat/crypto/DemoKeys.java) | 通过 JCA 与 [Bouncy Castle](https://www.bouncycastle.org/download/bouncy-castle-java/) 生成、保存和加载本地 PEM 文件。 |
 | [桌面界面](src/main/java/chat/ui) | 在后台执行网络及密钥操作，由 Swing 事件线程更新输入状态、收发记录和校验结果。 |
 
@@ -62,7 +81,13 @@ java -jar target/encrypted-lan-chat.jar client
 mvn test
 ```
 
-- [ChatFlowTest](src/test/java/chat/ChatFlowTest.java) 在随机回环端口上验证登录、重名处理、改名、在线列表、并发消息顺序、异常断开、保留字和两种加密模式的签名收发。
-- [ClientPanelTest](src/test/java/chat/ClientPanelTest.java) 在 Swing 事件线程上操作两个真实客户端面板，验证生成与加载密钥、预览与还原、签名发送和接收结果。
+7 项测试通过本机 TCP 回环连接运行。以下场景可以直接从测试代码复现。
+
+| 场景 | 测试如何判断行为正确 |
+| --- | --- |
+| [并发广播](src/test/java/chat/ChatFlowTest.java) | 甲、乙同时各发 50 条消息。丙读取 100 条，允许两个来源交错到达，逐条核对每个来源的序号是否从 0 连续递增至 49。 |
+| [会话管理](src/test/java/chat/ChatFlowTest.java) | 一条连接未完成握手时，另一客户端仍可登录。重名会被拒绝，改名和断开后在线名单与通知一致。 |
+| [消息往返](src/test/java/chat/ChatFlowTest.java) | 还原含协议保留字、换行和中文的消息，分别验证 RSA 与 ECIES 模式下的签名收发。 |
+| [桌面交互](src/test/java/chat/ClientPanelTest.java) | 操作两个 Swing 面板，验证预览与还原、发送后输入框恢复可编辑、接收端显示原文和两项校验结果。 |
 
 测试由 JUnit 创建临时目录存放本次生成的密钥，可在无桌面环境中运行。[GitHub Actions](.github/workflows/ci.yml) 对推送和拉取请求执行 Maven 验证及 JAR 启动参数检查。
